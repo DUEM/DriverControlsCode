@@ -124,7 +124,7 @@ unsigned long lastVelocityMsg = 0;
 ///////////////////////////
 void setup() {
 
-  Serial.begin(9600);
+  Serial.begin(115200);
 
   // ----- SET UP DIGITAL PINS -----
   pinMode(45, INPUT_PULLUP);  // IGNITION
@@ -449,7 +449,6 @@ void loop() {
 
   // ----- PRINT USEFUL INFOMATION -----
   // ----- PRINT POT INFOMATION -----
-  Serial.println("--------------------------------------------------------------------------------------");
   Serial.print("Current Pot: ");
   Serial.print(pot_current_Read);
   Serial.print(" Speed Pot: ");
