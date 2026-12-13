@@ -2,7 +2,7 @@
 
 Code for the driver controls board in Durham University Solar Car's vehicles. The board reads the driver's switches and dials, tells the motor controller what to do over the CAN bus, and shows the speed on the dashboard.
 
-This branch, `BWSC2027`, is the main branch and holds the code for the 2027 car. It is all in one file: [BWSC2027/BWSC2027.ino](BWSC2027/BWSC2027.ino).
+The `BWSC2027` branch is the main branch and holds the code for the 2027 car. It is all in one file: [BWSC2027/BWSC2027.ino](BWSC2027/BWSC2027.ino).
 
 - [How it works](#how-it-works)
 - [The display](#the-display)
@@ -38,7 +38,7 @@ Each time round the main loop, the board reads the inputs and picks the first ro
 | On | Released | Accelerator pressed, reverse | Minus speed dial | Current dial | Drives backward |
 | On | Released | Accelerator released | unchanged | 0 | Car coasts |
 
-The speed dial gives 30 m/s (108 km/h) at an analogue reading of 800. The current dial gives 100% at 800 and is capped there; 100% is taken as 60 A, which must match the motor controller's own setting. 800 is used instead of 1023 because the dials did not reach full scale on the board.
+The speed dial gives 30 m/s (108 km/h) at an analogue reading of 800. The current dial gives 100% at 800 and is capped there; 100% is taken as 60 A, which must match the motor controller's own setting. 800 is used instead of 1023 because the dials did not reach full scale when this was set up. Check it again on the V2 board, where the dials run from the board's own 5 V supply.
 
 Timers in the main loop run the other jobs:
 
@@ -51,7 +51,7 @@ Timers in the main loop run the other jobs:
 
 Each job can run at most once per loop, so a slow loop delays all of them. Printing to the serial monitor is the slowest part, which is why it runs at 115200 baud. Think about the loop time before adding more prints, and don't lower the baud rate: the motor controller stops driving if it waits more than 250 ms for a drive command ([manual](https://nusolar.github.io/training-f23/pdfs/WaveSculptor22.pdf), section 18.2.1).
 
-The board also runs the motor controller's cooling fan, based on its heat-sink temperature.
+The board also runs the motor controller's two cooling fans, based on its heat-sink temperature.
 
 ## The display
 
@@ -76,25 +76,39 @@ The battery warning is meant to come on when the battery is above 45 °C, or whe
 
 ## Wiring
 
+A new circuit board, V2, is being built (December 2026). The car still has the older board. The pins below come from the code and have been checked against the V2 design of 20 November 2026 (KiCad project `KiCAD WIP_V2`), but not against the older board. V2 carries an Arduino Mega 2560 Pro Mini, which uses the same chip and upload settings as a full-size Mega 2560.
+
+> **Warning:** this code is not ready for the V2 board. Its direction switch works the opposite way round, so the car would drive backward. See [Known issues](#known-issues).
+
 The switches connect their pin to ground when closed. The pins use the Arduino's internal pull-up resistors, so a broken wire reads the same as an open switch.
 
-| Pin | Connected to | Closed (to ground) | Open |
+| Pin | Connected to | Code reads closed (to ground) as | Code reads open as |
 |---|---|---|---|
 | 45 | Ignition | On | Off |
 | 43 | Regen | On | Off |
-| 41 | Direction | Forward | **Reverse** |
+| 41 | Direction | Forward (V2 board: **reverse**) | Reverse (V2 board: **forward**) |
 | 37 | Brake | Pressed | Released |
 | 33 | Accelerator | Pressed | Released |
 
 | Pin | Connected to |
 |---|---|
-| A0 | Speed dial |
+| A0 | Speed dial, or a signal from the telemetry board, chosen by the "auto drive" switch |
 | A1 | Current dial |
-| 10 | Motor controller cooling fan (PWM) |
+| 10 | Motor controller cooling fans, speed (PWM) |
 | 20, 21 | Display, I2C address `0x70` |
 | 50, 51, 52, 53 | MCP2515 CAN controller (SPI, chip select on 53) |
 
-Pin 39 (brake not pressed) and pin A3 (accelerator position sensor) are named in the code but never read.
+These are on the V2 board, but the code does not use them yet:
+
+| Pin | Connected to |
+|---|---|
+| 2 | Relay that powers the cooling fans (HIGH = on) |
+| 3, 5, 7, 9 | Four small switches, meant for choosing between code versions. They connect to ground, so use `INPUT_PULLUP`. |
+| 39 | Second brake contact, closed when the brake is **not** pressed. Comparing it with pin 37 would show a broken brake wire. |
+| 32, 34, 36, 38, 40 | Debug lights: accelerator, brake, regen, ignition, CAN |
+| A12, A14 | Debug lights: speed dial, current dial |
+
+The debug lights only work when the board's debug switch is on. Pin A3 (accelerator position sensor) is named in the code, but the V2 board has no sensor connected to it.
 
 ## CAN messages
 
@@ -156,18 +170,19 @@ Each car has its own branch. New work goes on a development branch named `BWSC20
 | **Battery temperature check** | Works | Never triggers (stored as true/false) | Never triggers (stored as true/false) |
 | **Second value in `0x500`** | Motor current sent, 0 to 1 | Motor current sent, 0 to 1 | Total current for both motors, in amps |
 
-`BWSC2027-Development-JLCJ-1226-CruiseControl` is for adding cruise control. So far its code is the same as this branch; only a README has been added. The plan is to replace the "auto drive" switch on the circuit board with a push button on pin 19.
+`BWSC2027-Development-JLCJ-1226-CruiseControl` is for adding cruise control. So far its code is the same as this branch; only a README has been added. The plan is to replace the "auto drive" switch with a push button on pin 19.
 
 ## Known issues
 
-Found by reading the code and, for the first one, from recordings of the car.
+Found by reading the code, the V2 board design and, for the drive commands, recordings of the car. The first two only affect the V2 board and must be fixed before it goes in the car.
 
 | Issue | Effect | Cause and possible fix |
 |---|---|---|
+| **Forward and reverse are swapped on the V2 board** | With the switch set to forward, the car would drive backward. The display does not show it, because it ignores direction. | The board design has pin 41 HIGH for forward, so that a loose wire means forward. The code treats HIGH as reverse. Change `if (rev)` to `if (!rev)` for the V2 board, then check the direction with the driven wheel off the ground. |
+| **Cooling fans never turn on with the V2 board** | The motor controller gets no fan cooling. | The fans get their power through a relay switched by pin 2, which the code never uses. Set pin 2 as an output and make it HIGH when the fans are needed. |
 | **Drive commands were sent too slowly** (changed, not yet tested on the car) | They went out about every 318 ms, over the motor controller's 250 ms limit, so the motor could cut out between commands. | Each loop printed about 300 characters at 9600 baud. The baud rate is now 115200 and the dashed line is gone, so they should go out about every 100 ms. To check, measure the time between `0x101` messages in a telemetry recording. |
 | **Fan slows down when hottest** | Above 65 °C the fan's power setting drops, to about 4% at 66 °C and 24% at 70 °C. | The fan value goes past its maximum of 255 and wraps round. The formula fits 45–65 °C, so the two cases look swapped. |
 | **Battery warning is always on** | The colon flashes from start-up, even with a healthy battery. | The lowest cell voltage starts at 0, which counts as too low, and the warning is never cleared. Wait for the first battery message before checking. |
 | **Most CAN messages are missed** | Battery, temperature and speed updates arrive late, and `--` can appear when nothing is wrong. | One message is read every 200 ms, so at most 5 a second, while the motor controller alone sends about 66. Read every waiting message each loop and filter out the unused IDs. |
 | **An old speed can look current** | If all CAN messages stop, the last speed may stay on the display instead of `--`. | The last message is processed again when there is no new one. Only process new messages. |
 | **An unplugged display may not come back** | It can stay blank after being plugged back in. | Only a frozen connection is detected, not a missing display. Check whether the display replies to each update. |
-| **A broken direction wire means reverse** | The car would drive backward when the accelerator is pressed. | An open switch reads as reverse. Swapping this needs a wiring change as well as a code change. |
