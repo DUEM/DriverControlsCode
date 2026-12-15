@@ -7,8 +7,11 @@
 
 // updated on: 15/12/2026
 
-// battery temp warning at 40 not 45, gives warning before problem not during problem
+// battery temp warning at 43 not 45, gives warning before problem not during problem
+// warnings at >4.4V and <2.8V. warn before fault.
 // temp battery flag variable used to recheck battery state everytime a can message comes in, then temp_battery_flag sets the actual battery flag... therefor the battery flag can be set back to 0 if battery state is safe
+// #define for printing, speeds loops when define debug is off
+// define for variables 
 
 // Updated by: BBJ
 
@@ -57,7 +60,7 @@
 #define MS_TO_KMH 3.6  // m/s to km/h
 
 // ---- Battery warning limits -------
-#define BATTERY_TEMP_MAX 40          // Degrees C, warning above this
+#define BATTERY_TEMP_MAX 43          // Degrees C, warning above this
 #define CELL_VOLTAGE_MAX 4.4        // Volts, warning if the highest cell is above this
 #define CELL_VOLTAGE_MIN 2.8        // Volts, warning if the lowest cell is below this
 #define CELL_COUNTS_PER_VOLT 10000.0 // The orion sends cell voltages in steps of 0.0001 V
