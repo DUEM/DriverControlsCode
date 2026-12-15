@@ -26,6 +26,22 @@
 // ----- DEFINE CONSTANTS -----
 // Every fixed value in the code is set here, so it only needs changing in one place.
 
+// ---- Debug printing -------
+// Remove the // from the line below to print to the serial monitor (115200 baud). Keep it OFF for driving, as printing slows the loop down.
+// #define DEBUG
+
+#ifdef DEBUG
+#define DEBUG_BEGIN(baud) Serial.begin(baud)
+#define DEBUG_PRINT(x) Serial.print(x)
+#define DEBUG_PRINTLN(x) Serial.println(x)
+#define DEBUG_FLUSH() Serial.flush()
+#else  // DEBUG is off, so these do nothing
+#define DEBUG_BEGIN(baud) do {} while (0)
+#define DEBUG_PRINT(x) do {} while (0)
+#define DEBUG_PRINTLN(x) do {} while (0)
+#define DEBUG_FLUSH() do {} while (0)
+#endif
+
 // ---- Car -------
 #define WHEEL_DIA 0.558               // Meters
 #define MARAND_TRITIUM_AC_LIMIT 60.0  //Max Bus Current (Amps) Set in Tritium Configuration as well
@@ -169,7 +185,7 @@ unsigned long lastVelocityMsg = 0;
 ///////////////////////////
 void setup() {
 
-  Serial.begin(SERIAL_BAUD);
+  DEBUG_BEGIN(SERIAL_BAUD);
 
   // ----- SET UP DIGITAL PINS -----
   pinMode(IGNITION_PIN, INPUT_PULLUP);  // IGNITION
@@ -182,8 +198,8 @@ void setup() {
 
   // ----- INITIALIZE 7Seg & WAIT -----
   //---- Start I2C hardware --------
-  Serial.println("Step 1: about to start I2C");  //debug line
-  Serial.flush();                                //debug line
+  DEBUG_PRINTLN("Step 1: about to start I2C");  //debug line
+  DEBUG_FLUSH();                                 //debug line
   Wire.begin();
   // setWireTimeout = if any I2C transfer takes over 3 ms, give up instead of freezing forever;
   // "true" = also reset the I2C hardware so the bus can recover. Protects the drive controls.
@@ -191,23 +207,23 @@ void setup() {
 
   // ----- Start display -----------
 
-  Serial.println("Step 2: I2C started looking for display");
+  DEBUG_PRINTLN("Step 2: I2C started looking for display");
 
   // ------- Check 7seg states ----------
 
   displayStart = segStart();  // attempt to start display
   if (displayStart) {
-    Serial.println("7-Seg Initalized");
+    DEBUG_PRINTLN("7-Seg Initalized");
     displaySelfTest();  // lights all segments for 1 second
   } else {
-    Serial.println("7-Seg Failed to Initalize - will keep retrying");
+    DEBUG_PRINTLN("7-Seg Failed to Initalize - will keep retrying");
   }
   delay(STARTUP_DELAY_MS);  //let users read initalization messages takes 1 second...
   // ----- START MCP2515 CHIP -----
   mcp2515.reset();
   mcp2515.setBitrate(CAN_BITRATE, CAN_CLOCK);
   if (!setCanFilters()) {
-    Serial.println("CAN filters failed to set");
+    DEBUG_PRINTLN("CAN filters failed to set");
   }
   mcp2515.setNormalMode();
 
@@ -455,7 +471,7 @@ void dispSpeed() {
     if (now - lastDisplayRetry >= DISPLAY_RETRY_MS) {
       lastDisplayRetry = now;     //sets last known attempt start to the current On time.
       displayStart = segStart();  //returns if the display started or not and attempts to start it
-      if (displayStart) Serial.println("7-Seg reconnected");
+      if (displayStart) DEBUG_PRINTLN("7-Seg reconnected");
     }
     return;  //quits early if display wasnt on (no wasted time on usless commands)
   }
@@ -489,7 +505,7 @@ void dispSpeed() {
     Wire.clearWireTimeoutFlag();
     displayStart = false;
     lastDisplayRetry = now;
-    Serial.println("7-Seg lost - will retry");
+    DEBUG_PRINTLN("7-Seg lost - will retry");
   }
 }
 
@@ -526,34 +542,34 @@ void loop() {
 
   // ----- PRINT USEFUL INFOMATION -----
   // ----- PRINT POT INFOMATION -----
-  Serial.print("Current Pot: ");
-  Serial.print(pot_current_Read);
-  Serial.print(" Speed Pot: ");
-  Serial.println(pot_speed_reading);
+  DEBUG_PRINT("Current Pot: ");
+  DEBUG_PRINT(pot_current_Read);
+  DEBUG_PRINT(" Speed Pot: ");
+  DEBUG_PRINTLN(pot_speed_reading);
 
   // ----- PRINT REAL TIME INFOMATION -----
-  Serial.print("Current: ");
-  Serial.print(Marand_SendAmps);  // This is the fraction of the current otherwise you dont know what fraction is being send contiuniely, the current always gets sent at 0.0 A through the pedal
-  Serial.print(" Sent Speed: ");
-  Serial.print(Sent_Speed_RPM);
-  Serial.print("  Motor Speed (kmh): ");
-  Serial.println(abs(actualspeed_ms) * MS_TO_KMH);
+  DEBUG_PRINT("Current: ");
+  DEBUG_PRINT(Marand_SendAmps);  // This is the fraction of the current otherwise you dont know what fraction is being send contiuniely, the current always gets sent at 0.0 A through the pedal
+  DEBUG_PRINT(" Sent Speed: ");
+  DEBUG_PRINT(Sent_Speed_RPM);
+  DEBUG_PRINT("  Motor Speed (kmh): ");
+  DEBUG_PRINTLN(abs(actualspeed_ms) * MS_TO_KMH);
 
   // ----- PRINT SWITCH INFOMATION -----
-  Serial.print("Ignition: ");
-  Serial.print(!ignition);
-  Serial.print(" Direction: ");
-  Serial.print(!rev);
-  Serial.print(" Brake: ");
-  Serial.print(!brake);
-  Serial.print(" Regen: ");
-  Serial.print(!regen);
-  Serial.print(" Acc: ");
-  Serial.println(!digital_accel);
-  Serial.print("Actively Reg: ");
-  Serial.println(regenactive);
+  DEBUG_PRINT("Ignition: ");
+  DEBUG_PRINT(!ignition);
+  DEBUG_PRINT(" Direction: ");
+  DEBUG_PRINT(!rev);
+  DEBUG_PRINT(" Brake: ");
+  DEBUG_PRINT(!brake);
+  DEBUG_PRINT(" Regen: ");
+  DEBUG_PRINT(!regen);
+  DEBUG_PRINT(" Acc: ");
+  DEBUG_PRINTLN(!digital_accel);
+  DEBUG_PRINT("Actively Reg: ");
+  DEBUG_PRINTLN(regenactive);
 
-  onCanReceived();  // again, as the printing above is slow enough for the CAN buffers to fill up
+  onCanReceived();  // again, as with DEBUG on the printing above is slow enough for the CAN buffers to fill up
 
   //////////////////////////////////////
   //// ----- BIG IF STATEMENT ----- ////

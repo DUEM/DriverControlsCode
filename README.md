@@ -50,7 +50,7 @@ Timers in the main loop run the other jobs:
 
 Waiting CAN messages are read twice in every loop, not on a timer (`onCanReceived`).
 
-Each job can run at most once per loop, so a slow loop delays all of them. Printing to the serial monitor is the slowest part, which is why it runs at 115200 baud. Think about the loop time before adding more prints, and don't lower the baud rate: the motor controller stops driving if it waits more than 250 ms for a drive command ([manual](https://nusolar.github.io/training-f23/pdfs/WaveSculptor22.pdf), section 18.2.1).
+Each job can run at most once per loop, so a slow loop delays all of them. Printing to the serial monitor is the slowest part, so it is off unless `DEBUG` is defined at the top of the sketch, and runs at 115200 baud. Think about the loop time before adding more prints, and don't lower the baud rate: the motor controller stops driving if it waits more than 250 ms for a drive command ([manual](https://nusolar.github.io/training-f23/pdfs/WaveSculptor22.pdf), section 18.2.1).
 
 The board also runs the motor controller's two cooling fans, based on its heat-sink temperature.
 
@@ -149,7 +149,7 @@ Or build it with `arduino-cli`, from the repository folder:
 arduino-cli compile -b arduino:avr:mega:cpu=atmega2560 --libraries BWSC2027/libraries BWSC2027
 ```
 
-Test new code with the driven wheel off the ground. Set the serial monitor to **115200 baud**; it shows every input and what is being sent.
+Test new code with the driven wheel off the ground. To see every input and what is being sent, remove the `//` from `// #define DEBUG` at the top of the sketch, upload it, and set the serial monitor to **115200 baud**. Turn `DEBUG` off again before driving.
 
 Only five of the supplied libraries are used: `autowp-mcp2515`, `Ticker`, `Adafruit_LED_Backpack_Library`, `Adafruit_GFX_Library` and `Adafruit_BusIO`.
 
