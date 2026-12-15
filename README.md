@@ -46,8 +46,9 @@ Timers in the main loop run the other jobs:
 |---|---|---|
 | Send drive commands | 100 ms | `setDriverControls22` |
 | Update the display | 200 ms | `dispSpeed` |
-| Read one CAN message | 200 ms | `onCanReceived` |
 | Send the dial setting to telemetry | 1 s | `TelemCANMsg` |
+
+Waiting CAN messages are read twice in every loop, not on a timer (`onCanReceived`).
 
 Each job can run at most once per loop, so a slow loop delays all of them. Printing to the serial monitor is the slowest part, which is why it runs at 115200 baud. Think about the loop time before adding more prints, and don't lower the baud rate: the motor controller stops driving if it waits more than 250 ms for a drive command ([manual](https://nusolar.github.io/training-f23/pdfs/WaveSculptor22.pdf), section 18.2.1).
 
@@ -131,6 +132,8 @@ The bus runs at 125 kbit/s and the MCP2515 uses an 8 MHz crystal. Values are 32-
 | `0x701` | Battery | Temperature (byte 4, °C) |
 | `0x702` | Battery | Lowest cell (bytes 0–1) and highest cell (bytes 2–3), whole numbers in units of 0.1 mV |
 
+The MCP2515 ignores every other ID. To read a new one, add it to `setCanFilters` as well as `onCanReceived`.
+
 ## Build and upload
 
 You need the Arduino IDE with the **Arduino AVR Boards** package. The code has been built with version 1.8.8 for the Arduino Mega 2560.
@@ -183,6 +186,6 @@ Found by reading the code, the V2 board design and, for the drive commands, reco
 | **Drive commands were sent too slowly** (changed, not yet tested on the car) | They went out about every 318 ms, over the motor controller's 250 ms limit, so the motor could cut out between commands. | Each loop printed about 300 characters at 9600 baud. The baud rate is now 115200 and the dashed line is gone, so they should go out about every 100 ms. To check, measure the time between `0x101` messages in a telemetry recording. |
 | **Fan slows down when hottest** | Above 65 °C the fan's power setting drops, to about 4% at 66 °C and 24% at 70 °C. | The fan value goes past its maximum of 255 and wraps round. The formula fits 45–65 °C, so the two cases look swapped. |
 | **Battery warning is always on** | The colon flashes from start-up, even with a healthy battery. | The lowest cell voltage starts at 0, which counts as too low, and the warning is never cleared. Wait for the first battery message before checking. |
-| **Most CAN messages are missed** | Battery, temperature and speed updates arrive late, and `--` can appear when nothing is wrong. | One message is read every 200 ms, so at most 5 a second, while the motor controller alone sends about 66. Read every waiting message each loop and filter out the unused IDs. |
-| **An old speed can look current** | If all CAN messages stop, the last speed may stay on the display instead of `--`. | The last message is processed again when there is no new one. Only process new messages. |
+| **Most CAN messages were missed** (changed, not yet tested on the car) | Battery, temperature and speed updates arrived late, and `--` could appear when nothing was wrong. | One message was read every 200 ms. Every waiting message is now read twice in each loop, and the MCP2515 ignores unused IDs. |
+| **An old speed could look current** (changed, not yet tested on the car) | If all CAN messages stopped, the last speed could stay on the display instead of `--`. | The last message was processed again when there was no new one. Only new messages are processed now. |
 | **An unplugged display may not come back** | It can stay blank after being plugged back in. | Only a frozen connection is detected, not a missing display. Check whether the display replies to each update. |

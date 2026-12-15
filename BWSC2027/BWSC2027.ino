@@ -70,7 +70,6 @@
 // ---- Timers (ms) -------
 #define DRIVE_COMMAND_MS 100      // Set -- how often the speed and current are sent to the tritium
 #define DISPLAY_UPDATE_MS 200     // Can Be Whatever -- how often the 7 seg is updated
-#define CAN_READ_MS 200           // Set -- how often we check if a can message was recived
 #define TELEM_MESSAGE_MS 1000     // Can Be Whatever -- how often the telemetry message is sent
 #define STARTUP_DELAY_MS 1000     // Time to let users read the initalization messages
 
@@ -79,6 +78,8 @@
 #define CAN_BITRATE CAN_125KBPS
 #define CAN_CLOCK MCP_8MHZ
 #define CAN_MESSAGE_BYTES 8       // Data bytes in every message we send
+#define CAN_MAX_READS 10          // Most messages read in one go, so a CAN fault can never hold up the drive commands
+#define CAN_ID_MASK 0x7FF         // Filters must match every bit of the CAN ID
 
 // ---- CAN ID's -------
 #define DrC22_POTENTIOMETER_ID 0x101
@@ -114,7 +115,6 @@ Adafruit_7segment LEDDisplay = Adafruit_7segment();
 // ----- Tickers (Functions that run at set time intervals) -----
 Ticker timer(&setDriverControls22, DRIVE_COMMAND_MS, 0);  // Set -- update set speed????
 Ticker timer3(&dispSpeed, DISPLAY_UPDATE_MS, 0);           // Can Be Whatever -- Timer to update the 7 seg speed
-Ticker timer4(&onCanReceived, CAN_READ_MS, 0);       // Set -- Checks a can message was recived?
 Ticker timer5(&TelemCANMsg, TELEM_MESSAGE_MS, 0);        // Can Be Whatever -- Sends messages to CAN Network?
 
 // ----- Set Important Variables to zero -----
@@ -206,13 +206,36 @@ void setup() {
   // ----- START MCP2515 CHIP -----
   mcp2515.reset();
   mcp2515.setBitrate(CAN_BITRATE, CAN_CLOCK);
+  if (!setCanFilters()) {
+    Serial.println("CAN filters failed to set");
+  }
   mcp2515.setNormalMode();
 
   // ----- Configure Timers -----
   timer.start();
   timer3.start();
-  timer4.start();
   timer5.start();
+}
+
+/////////////////////////////////
+//// ----- CAN FILTERS ----- ////
+/////////////////////////////////
+// The MCP2515 only has 2 receive buffers, so it is set to ignore every message we dont use.
+// Any new CAN ID that needs reading must be added here as well as in onCanReceived.
+// ORION_TEMP_ID and ORION_VOLTAGE_ID are sent about 1 ms apart, so they must stay in different buffers or one gets lost.
+bool setCanFilters() {
+  bool ok = true;
+  // ----- Buffer 0 (if it is full, its messages go to buffer 1 instead) -----
+  ok &= mcp2515.setFilterMask(MCP2515::MASK0, false, CAN_ID_MASK) == MCP2515::ERROR_OK;
+  ok &= mcp2515.setFilter(MCP2515::RXF0, false, TRITIUM22_VELOCITY_ID) == MCP2515::ERROR_OK;
+  ok &= mcp2515.setFilter(MCP2515::RXF1, false, ORION_VOLTAGE_ID) == MCP2515::ERROR_OK;
+  // ----- Buffer 1 (has 4 filters, the spare 2 repeat the same IDs) -----
+  ok &= mcp2515.setFilterMask(MCP2515::MASK1, false, CAN_ID_MASK) == MCP2515::ERROR_OK;
+  ok &= mcp2515.setFilter(MCP2515::RXF2, false, ORION_TEMP_ID) == MCP2515::ERROR_OK;
+  ok &= mcp2515.setFilter(MCP2515::RXF3, false, TRITIUM22_TEMP_ID) == MCP2515::ERROR_OK;
+  ok &= mcp2515.setFilter(MCP2515::RXF4, false, ORION_TEMP_ID) == MCP2515::ERROR_OK;
+  ok &= mcp2515.setFilter(MCP2515::RXF5, false, TRITIUM22_TEMP_ID) == MCP2515::ERROR_OK;
+  return ok;
 }
 
 /////////////////////////////////
@@ -243,49 +266,47 @@ void onCanReceived() {
   // ----- temp variable to decide battery flag -----
   bool temp_Battery_Flag = 0;
 
-  // ----- If CAN Message with no Error -----
-  if (mcp2515.readMessage(&msgReceived) == MCP2515::ERROR_OK) {
-    Serial.println("CAN ID MESSAGE RECIVED");
+  // ----- Read every waiting message, so both MCP2515 buffers get emptied -----
+  for (int reads = 0; reads < CAN_MAX_READS; reads++) {
+    if (mcp2515.readMessage(&msgReceived) != MCP2515::ERROR_OK) {
+      break;  // nothing left to read
+    }
 
-    // ----- Prints CAN Message Bit By Bit in HEX -----
-    for (int i = 0; i < msgReceived.can_dlc; i++) {
-      Serial.println(msgReceived.data[i], HEX);
-      Serial.print(" ");
+    // ----- READ TRITIUM VELOCITY -----
+    if (msgReceived.can_id == TRITIUM22_VELOCITY_ID) {
+      CANdecoder(actualspeedrpm, actualspeed_ms);
+      lastVelocityMsg = millis();
+    }
+
+    // ----- READ TRITUM CASE TEMP -----
+    if (msgReceived.can_id == TRITIUM22_TEMP_ID) {
+      CANdecoder(motor_temp, heat_sink_temp);
+
+      if (heat_sink_temp < FAN_ON_TEMP) {
+        analogWrite(PWM_FAN_PIN, FAN_PWM_OFF);
+      } else if (heat_sink_temp < FAN_RAMP_TEMP) {
+        analogWrite(PWM_FAN_PIN, FAN_PWM_MAX);  //100% is 255
+      } else {
+        analogWrite(PWM_FAN_PIN, (FAN_PWM_MAX * ((FAN_RAMP_SLOPE * heat_sink_temp) - FAN_RAMP_OFFSET)));  // seems wrong e.g. if heat_sink_temp is 50 degrees 0.05*50 = 2.5, 2.5-2.25 = 0.25, 255/0.25 = 1025 where the max is 255
+      }
+    }
+
+    // ----- READ ORION TEMP MESSAGES -----
+    // WORK TO BE DONE FIND MESSAGED & WHAT TO DO WITH TEMP
+    if (msgReceived.can_id == ORION_TEMP_ID) {
+      battery_temp = msgReceived.data[4];
+    }
+
+    // ----- READ ORION VOLTAGE MESSAGES -----
+    if (msgReceived.can_id == ORION_VOLTAGE_ID) {
+      lowcell_voltage = (((msgReceived.data[1] << 8) + msgReceived.data[0])) / CELL_COUNTS_PER_VOLT;
+      highcell_voltage = (((msgReceived.data[3] << 8) + msgReceived.data[2])) / CELL_COUNTS_PER_VOLT;
     }
   }
 
-  // ----- READ TRITIUM VELOCITY -----
-  if (msgReceived.can_id == TRITIUM22_VELOCITY_ID) {
-    CANdecoder(actualspeedrpm, actualspeed_ms);
-    lastVelocityMsg = millis();
-  }
-
-  // ----- READ TRITUM CASE TEMP -----
-  if (msgReceived.can_id == TRITIUM22_TEMP_ID) {
-    CANdecoder(motor_temp, heat_sink_temp);
-
-    if (heat_sink_temp < FAN_ON_TEMP) {
-      analogWrite(PWM_FAN_PIN, FAN_PWM_OFF);
-    } else if (heat_sink_temp < FAN_RAMP_TEMP) {
-      analogWrite(PWM_FAN_PIN, FAN_PWM_MAX);  //100% is 255
-    } else {
-      analogWrite(PWM_FAN_PIN, (FAN_PWM_MAX * ((FAN_RAMP_SLOPE * heat_sink_temp) - FAN_RAMP_OFFSET)));  // seems wrong e.g. if heat_sink_temp is 50 degrees 0.05*50 = 2.5, 2.5-2.25 = 0.25, 255/0.25 = 1025 where the max is 255
-    }
-  }
-
-  // ----- READ ORION TEMP MESSAGES -----
-  // WORK TO BE DONE FIND MESSAGED & WHAT TO DO WITH TEMP
-  if (msgReceived.can_id == ORION_TEMP_ID) {
-    battery_temp = msgReceived.data[4];
-  }
+  // ----- CHECK BATTERY LIMITS -----
   if (battery_temp > BATTERY_TEMP_MAX) {
     temp_Battery_Flag = 1;
-  }
-
-  // ----- READ ORION VOLTAGE MESSAGES -----
-  if (msgReceived.can_id == ORION_VOLTAGE_ID) {
-    lowcell_voltage = (((msgReceived.data[1] << 8) + msgReceived.data[0])) / CELL_COUNTS_PER_VOLT;
-    highcell_voltage = (((msgReceived.data[3] << 8) + msgReceived.data[2])) / CELL_COUNTS_PER_VOLT;
   }
   if (highcell_voltage > CELL_VOLTAGE_MAX) {
     temp_Battery_Flag = 1;
@@ -477,6 +498,8 @@ void dispSpeed() {
 ///////////////////////////////
 void loop() {
 
+  onCanReceived();  // read waiting CAN messages
+
   // ----- 800 Used as when read pot would not give full output as they are connected in Parallel -----
   pot_current_Read = analogRead(CURRENT_POT_PIN) / POT_FULL_SCALE;
   pot_speed_reading = analogRead(SPEED_POT_PIN) / POT_FULL_SCALE;
@@ -530,6 +553,8 @@ void loop() {
   Serial.print("Actively Reg: ");
   Serial.println(regenactive);
 
+  onCanReceived();  // again, as the printing above is slow enough for the CAN buffers to fill up
+
   //////////////////////////////////////
   //// ----- BIG IF STATEMENT ----- ////
   //////////////////////////////////////
@@ -580,7 +605,6 @@ void loop() {
 
   timer.update();
   timer3.update();
-  timer4.update();
   timer5.update();
 
 
