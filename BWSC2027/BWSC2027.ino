@@ -58,8 +58,8 @@
 
 // ---- Battery warning limits -------
 #define BATTERY_TEMP_MAX 40          // Degrees C, warning above this
-#define CELL_VOLTAGE_MAX 4.45        // Volts, warning if the highest cell is above this
-#define CELL_VOLTAGE_MIN 2.75        // Volts, warning if the lowest cell is below this
+#define CELL_VOLTAGE_MAX 4.4        // Volts, warning if the highest cell is above this
+#define CELL_VOLTAGE_MIN 2.8        // Volts, warning if the lowest cell is below this
 #define CELL_COUNTS_PER_VOLT 10000.0 // The orion sends cell voltages in steps of 0.0001 V
 
 // ---- Tritium cooling fan -------
