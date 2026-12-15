@@ -5,19 +5,15 @@
 // Tritrium Wavesculptor 22
 // Merand Motor
 
-// updated on: 11/12/2026
+// updated on: 15/12/2026
 
-// Update Desc: Taken 2026 DRC Code to use as the baseline for the 2027 BWSC code and amended the following changes: 
-// 8 bit 7 seg -> 4 bit new layout set speed, actual speed, colon in middle flashing means a battery warning, first decimal is accel, 2nd means actual speed is +100, 3rd is regen active, 4th is actual speed + 100 
-// Changed battery_temp from bool to float --> would never produce a battery warning error as temp was always 0 or 1.
-// Added a dropout feature for the display so the DRC board doesnt need to be restarted if a losse connection vibrates free
-// changed regenactive to be a variable that is true only when both the regen switch and break are applied.
-// fixed glitches with speed display breaking when over 100km/h or below 10km/h it should now display properly
-// Added I2C timer so if 7-seg doesnt respond will still run the code which paired with the auto-reconnect may mean we dont need to cycle DRCs
-// Added a startup self test to check for LED burnout
-// Removed a double write to 7-seg to deload the arduino it previously ran whenever a can message was recived and when its timer went off now only when the timer is activated
+// battery temp warning at 40 not 45, gives warning before problem not during problem
+// temp battery flag variable used to recheck battery state everytime a can message comes in, then temp_battery_flag sets the actual battery flag... therefor the battery flag can be set back to 0 if battery state is safe
 
-// Updated by: JLCJ
+// Updated by: BBJ
+
+
+
 
 // ----- LIBRARYS -----
 #include <SPI.h>
@@ -195,6 +191,9 @@ void CANdecoder(float &variable1, float &variable2) {
 ////////////////////////////////////////////////
 
 void onCanReceived() {
+  // ----- temp variable to decide battery flag -----
+  bool temp_Battery_Flag = 0;
+
   // ----- If CAN Message with no Error -----
   if (mcp2515.readMessage(&msgReceived) == MCP2515::ERROR_OK) {
     Serial.println("CAN ID MESSAGE RECIVED");
@@ -230,8 +229,8 @@ void onCanReceived() {
   if (msgReceived.can_id == ORION_TEMP_ID) {
     battery_temp = msgReceived.data[4];
   }
-  if (battery_temp > 45) {
-    Battery_Flag = 1;
+  if (battery_temp > 40) {
+    temp_Battery_Flag = 1;
   }
 
   // ----- READ ORION VOLTAGE MESSAGES -----
@@ -240,10 +239,16 @@ void onCanReceived() {
     highcell_voltage = (((msgReceived.data[3] << 8) + msgReceived.data[2])) / 10000.0;
   }
   if (highcell_voltage > 4.45) {
-    Battery_Flag = 1;
+    temp_Battery_Flag = 1;
   }
   if (lowcell_voltage < 2.75) {
+    temp_Battery_Flag = 1;
+  }
+  if (temp_Battery_Flag == 1){
     Battery_Flag = 1;
+  }
+  else {
+    Battery_Flag = 0;
   }
 }
 
