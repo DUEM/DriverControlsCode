@@ -313,13 +313,13 @@ void onCanReceived() {
     // ----- READ ORION TEMP MESSAGES -----
     // WORK TO BE DONE FIND MESSAGED & WHAT TO DO WITH TEMP
     if (msgReceived.can_id == ORION_TEMP_ID) {
-      battery_temp = msgReceived.data[4];
+      battery_temp = (int16_t)(((uint16_t)msgReceived.data[0] << 8) | msgReceived.data[1]);
     }
 
     // ----- READ ORION VOLTAGE MESSAGES -----
     if (msgReceived.can_id == ORION_VOLTAGE_ID) {
-      lowcell_voltage = (((msgReceived.data[1] << 8) + msgReceived.data[0])) / CELL_COUNTS_PER_VOLT;
-      highcell_voltage = (((msgReceived.data[3] << 8) + msgReceived.data[2])) / CELL_COUNTS_PER_VOLT;
+      highcell_voltage = (((uint16_t)msgReceived.data[0] << 8) | msgReceived.data[1]) / CELL_COUNTS_PER_VOLT;
+      lowcell_voltage = (((uint16_t)msgReceived.data[2] << 8) | msgReceived.data[3]) / CELL_COUNTS_PER_VOLT;
     }
   }
 

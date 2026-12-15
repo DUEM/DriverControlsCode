@@ -73,7 +73,7 @@ For example, `05.:42` with the dot after the second digit means a target of 105 
 
 At start-up every segment lights for 1 second, so you can spot any that have failed. If the display is not found, the car still works and the board looks for it again every 2 seconds.
 
-The battery warning is meant to come on when the battery is above 43 °C, or when any cell is above 4.4 V or below 2.8 V. It turns off again once the readings are back within these limits. The limits are set at the top of the sketch. It does not work correctly yet: see [Known issues](#known-issues).
+The battery warning is meant to come on when the battery is above 43 °C, or when any cell is above 4.4 V or below 2.8 V. It turns off again once the readings are back within these limits. The limits are set at the top of the sketch. It also comes on at start-up until the first cell voltages arrive.
 
 ## Wiring
 
@@ -117,8 +117,10 @@ The bus runs at 125 kbit/s and the MCP2515 uses an 8 MHz crystal. Values are 32-
 |---|---|---|
 | `0x303` | Motor controller | Actual speed (bytes 4–7, m/s) |
 | `0x30B` | Motor controller | Heat-sink temperature (bytes 4–7, °C), for the fan |
-| `0x701` | Battery | Temperature (byte 4, °C) |
-| `0x702` | Battery | Lowest cell (bytes 0–1) and highest cell (bytes 2–3), whole numbers in units of 0.1 mV |
+| `0x701` | Battery | Highest temperature (bytes 0–1, signed whole number, °C) |
+| `0x702` | Battery | Highest cell (bytes 0–1) and lowest cell (bytes 2–3), unsigned whole numbers in units of 0.1 mV |
+
+The battery messages send the high byte first. Their layout is set in the Orion BMS software and must match the code: this is the layout of 15 December 2026. With the earlier settings, the battery readings would be wrong.
 
 The MCP2515 ignores every other ID. To read a new one, add it to `setCanFilters` as well as `onCanReceived`.
 
@@ -171,7 +173,8 @@ Found by reading the code and from recordings of the car.
 |---|---|---|
 | **Drive commands were sent too slowly** (changed, not yet tested on the car) | They went out about every 318 ms, over the motor controller's 250 ms limit, so the motor could cut out between commands. | Each loop printed about 300 characters at 9600 baud. The baud rate is now 115200 and the dashed line is gone, so they should go out about every 100 ms. To check, measure the time between `0x101` messages in a telemetry recording. |
 | **Fan slows down when hottest** | Above 65 °C the fan's power setting drops, to about 4% at 66 °C and 24% at 70 °C. | The fan value goes past its maximum of 255 and wraps round. The formula fits 45–65 °C, so the two cases look swapped. |
-| **Battery warning comes on with a healthy battery** | The colon flashes nearly all the time, so it cannot be used to spot a real fault. | The battery system's settings (December 2026) send only 1 byte of each cell voltage, which cannot hold a real one. Set them to send 2 bytes each in `0x702`, lowest cell first. The code must then read the high byte first, as an unsigned number: it reads the low byte first at the moment, and anything above 3.2767 V overflows. The warning also shows from start-up until the first cell voltages arrive. |
+| **Battery warning came on with a healthy battery** (changed, not yet tested on the car) | The colon flashed nearly all the time, so it could not be used to spot a real fault. | The battery system sent only 1 byte of each cell voltage, and the code read the bytes in the wrong order. The new battery settings send 2 bytes each, and the code now matches them. To check, compare the readings with the Orion BMS software. |
+| **Old battery readings are kept** | If the battery messages stop, the last readings are used for good, so the warning can stay off when it should not. | Nothing checks how old the readings are. Turn the warning on if no battery message arrives for a few seconds. |
 | **Most CAN messages were missed** (changed, not yet tested on the car) | Battery, temperature and speed updates arrived late, and `--` could appear when nothing was wrong. | One message was read every 200 ms. Every waiting message is now read twice in each loop, and the MCP2515 ignores unused IDs. |
 | **An old speed could look current** (changed, not yet tested on the car) | If all CAN messages stopped, the last speed could stay on the display instead of `--`. | The last message was processed again when there was no new one. Only new messages are processed now. |
 | **An unplugged display may not come back** | It can stay blank after being plugged back in. | Only a frozen connection is detected, not a missing display. Check whether the display replies to each update. |
